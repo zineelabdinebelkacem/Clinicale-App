@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Orientation clinique — démo</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; max-width: 52rem; margin: 1.5rem auto; padding: 0 1rem; }
+    textarea { width: 100%; min-height: 8rem; }
+    pre { background: #f4f4f5; padding: 1rem; overflow: auto; border-radius: 6px; }
+    button { margin-top: 0.5rem; padding: 0.4rem 0.8rem; cursor: pointer; }
+    .row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+    label { font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>Workflow orientation (démo pédagogique)</h1>
+  <p>1) Créer un fil, 2) décrire le patient, 3) valider côté « médecin », 4) voir le rapport.</p>
+
+  <div class="row">
+    <button type="button" id="btnNew">Nouveau fil (thread)</button>
+    <span id="thread"></span>
+  </div>
+
+  <h2>Étape patient</h2>
+  <textarea id="patient" placeholder="Motif, antécédents, traitements…"></textarea>
+  <button type="button" id="btnRun">Lancer collecte + synthèse</button>
+
+  <h2>Synthèse préliminaire</h2>
+  <pre id="prelim">—</pre>
+
+  <h2>Validation médecin</h2>
+  <label><input type="checkbox" id="validated" checked /> Validé</label>
+  <textarea id="comments" placeholder="Commentaires cliniques"></textarea>
+  <button type="button" id="btnResume">Envoyer validation et générer le rapport</button>
+
+  <h2>Rapport final</h2>
+  <pre id="final">—</pre>
+
+  <script>
+    const api = () => (window.API_BASE || "");
+
+    async function newThread() {
+      const r = await fetch(api() + "/workflows", { method: "POST" });
+      const j = await r.json();
+      document.getElementById("thread").textContent = "thread_id: " + j.thread_id;
+      window._threadId = j.thread_id;
+    }
+
+    document.getElementById("btnNew").onclick = newThread;
+
+    document.getElementById("btnRun").onclick = async () => {
+      const tid = window._threadId;
+      if (!tid) { alert("Créez d'abord un fil."); return; }
+      const r = await fetch(api() + "/workflows/" + tid + "/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ patient_raw: document.getElementById("patient").value }),
+      });
+      const j = await r.json();
+      document.getElementById("prelim").textContent =
+        JSON.stringify(j.state?.preliminary_synthesis || j, null, 2);
+    };
+
+    document.getElementById("btnResume").onclick = async () => {
+      const tid = window._threadId;
+      if (!tid) { alert("Créez d'abord un fil."); return; }
+      const r = await fetch(api() + "/workflows/" + tid + "/resume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          validated: document.getElementById("validated").checked,
+          comments: document.getElementById("comments").value,
+        }),
+      });
+      const j = await r.json();
+      document.getElementById("final").textContent =
+        JSON.stringify(j.state?.final_report || j, null, 2);
+    };
+  </script>
+</body>
+</html>
